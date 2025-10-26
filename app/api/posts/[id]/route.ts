@@ -26,15 +26,35 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   }
 }
 
-export async function DELETE(request: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(request: NextRequest, context: { params: { id: string } }) {
   try {
     await connectDB();
 
+    const { params } = await context;
     const postId = params.id;
-    const post = await Post.findById(postId);
 
-    if (!post) {
-      return NextResponse.json({ message: "Post not found" }, { status: 404 });
+    const post = await Post.findById(postId);
+    if (!post) return NextResponse.json({ message: "Post not found" }, { status: 404 });
+
+    let body = {};
+    try {
+      body = await request.json();
+    } catch {
+      body = {};
+    }
+
+    const { commentId, action } = body as any;
+
+    if (action === "deleteComment" && commentId) {
+      const originalCount = post.comments.length;
+      post.comments = post.comments.filter((c: any) => c._id.toString() !== commentId);
+
+      if (post.comments.length === originalCount) {
+        return NextResponse.json({ error: "Comment not found" }, { status: 404 });
+      }
+
+      await post.save();
+      return NextResponse.json({ success: true, post });
     }
 
     if (post.imagePublicId) {
@@ -42,10 +62,9 @@ export async function DELETE(request: NextRequest, { params }: { params: { id: s
     }
 
     await Post.findByIdAndDelete(postId);
-
     return NextResponse.json({ message: "Post deleted successfully" });
   } catch (error) {
-    console.log(error);
+    console.error(error);
     return NextResponse.json({ message: "Failed to delete post" }, { status: 500 });
   }
 }
@@ -55,7 +74,8 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ id:
     await connectDB();
 
     const { id } = await context.params;
-    const { userId } = await request.json();
+    const body = await request.json();
+    const { userId, action, text } = body;
 
     const post = await Post.findById(id);
 
@@ -63,10 +83,26 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ id:
       return NextResponse.json({ error: "Post not found" }, { status: 404 });
     }
 
-    if (post.likes.includes(userId)) {
-      post.likes = post.likes.filter((uid: any) => uid !== userId);
-    } else {
-      post.likes.push(userId);
+    if (action === "like") {
+      if (post.likes.includes(userId)) {
+        post.likes = post.likes.filter((uid: string) => uid !== userId);
+      } else {
+        post.likes.push(userId);
+      }
+    }
+
+    if (action === "comment") {
+      if (!text) {
+        return NextResponse.json({ error: "Missing comment text" }, { status: 400 });
+      }
+
+      if (!post.comments) post.comments = [];
+
+      post.comments.push({
+        userId,
+        text,
+        createdAt: new Date(),
+      });
     }
 
     await post.save();

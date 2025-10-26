@@ -13,6 +13,7 @@ export interface IPost extends Document {
     imageUrl?: string;
     imagePublicId?: string;
     likes: string[];
+    comments: string[];
     user: IUser;
     createdAt: Date;
     updatedAt: Date;
@@ -35,6 +36,13 @@ const PostSchema = new Schema<IPost>(
         imageUrl: { type: String, required: true },
         imagePublicId: { type: String },
         likes: [{ type: String }],
+        comments: [
+            {
+                userId: { type: String, required: true },
+                text: { type: String, required: true },
+                createdAt: { type: Date, default: Date.now },
+            }
+        ],
         user: UserSchema,
     },
     { timestamps: true }
